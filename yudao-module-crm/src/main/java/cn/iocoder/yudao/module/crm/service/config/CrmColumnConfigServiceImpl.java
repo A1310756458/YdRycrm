@@ -89,32 +89,26 @@ public class CrmColumnConfigServiceImpl implements CrmColumnConfigService {
 
     @Override
     public void resetColumnConfig(Long userId, String pageKey) {
-        columnConfigMapper.deleteByUserIdAndPageKey(userId, pageKey);
+        // 物理删除，避免逻辑删除记录继续占用唯一键 (user_id, page_key)
+        columnConfigMapper.deletePhysicalByUserIdAndPageKey(userId, pageKey);
     }
 
     @Override
     public void resetGlobalColumnConfig(String pageKey) {
-        columnConfigMapper.deleteByUserIdAndPageKey(GLOBAL_USER_ID, pageKey);
+        columnConfigMapper.deletePhysicalByUserIdAndPageKey(GLOBAL_USER_ID, pageKey);
     }
 
     private void saveConfig(Long userId, ColumnConfigSaveReqVO reqVO, Boolean useGlobal) {
         String columnsJson = JSONUtil.toJsonStr(reqVO.getColumns());
-        CrmColumnConfigDO existing = columnConfigMapper.selectByUserIdAndPageKey(userId, reqVO.getPageKey());
-        if (existing == null) {
-            CrmColumnConfigDO config = CrmColumnConfigDO.builder()
-                    .userId(userId)
-                    .pageKey(reqVO.getPageKey())
-                    .columnsJson(columnsJson)
-                    .useGlobal(useGlobal)
-                    .build();
-            columnConfigMapper.insert(config);
-        } else {
-            CrmColumnConfigDO updateObj = new CrmColumnConfigDO();
-            updateObj.setId(existing.getId());
-            updateObj.setColumnsJson(columnsJson);
-            updateObj.setUseGlobal(useGlobal);
-            columnConfigMapper.updateById(updateObj);
-        }
+        // 先物理清理旧记录（包括逻辑删除记录），再插入新记录，避免唯一键冲突
+        columnConfigMapper.deletePhysicalByUserIdAndPageKey(userId, reqVO.getPageKey());
+        CrmColumnConfigDO config = CrmColumnConfigDO.builder()
+                .userId(userId)
+                .pageKey(reqVO.getPageKey())
+                .columnsJson(columnsJson)
+                .useGlobal(useGlobal)
+                .build();
+        columnConfigMapper.insert(config);
     }
 
     private ColumnConfigRespVO buildResp(String pageKey, CrmColumnConfigDO config) {
