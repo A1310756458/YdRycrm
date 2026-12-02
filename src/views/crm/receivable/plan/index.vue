@@ -63,6 +63,10 @@
           <Icon class="mr-5px" icon="ep:download" />
           导出
         </el-button>
+        <el-button plain @click="openConfig">
+          <Icon class="mr-5px" icon="ep:setting" />
+          列配置
+        </el-button>
       </el-form-item>
     </el-form>
   </ContentWrap>
@@ -74,97 +78,49 @@
       <el-tab-pane label="下属负责的" name="3" />
     </el-tabs>
     <el-table v-loading="loading" :data="list" :show-overflow-tooltip="true" :stripe="true">
-      <el-table-column align="center" fixed="left" label="客户名称" prop="customerName" width="150">
-        <template #default="scope">
-          <el-link
-            :underline="false"
-            type="primary"
-            @click="openCustomerDetail(scope.row.customerId)"
-          >
-            {{ scope.row.customerName }}
-          </el-link>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="合同编号" prop="contractNo" width="200px" />
-      <el-table-column align="center" label="期数" prop="period">
-        <template #default="scope">
-          <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
-            {{ scope.row.period }}
-          </el-link>
-        </template>
-      </el-table-column>
       <el-table-column
+        v-for="col in visibleColumns"
+        :key="col.prop"
+        :formatter="col.formatter"
+        :label="col.label"
+        :prop="col.prop"
+        :width="col.width"
         align="center"
-        label="计划回款金额（元）"
-        prop="price"
-        width="160"
-        :formatter="erpPriceTableColumnFormatter"
-      />
-      <el-table-column
-        :formatter="dateFormatter2"
-        align="center"
-        label="计划回款日期"
-        prop="returnTime"
-        width="180px"
-      />
-      <el-table-column align="center" label="提前几天提醒" prop="remindDays" width="150" />
-      <el-table-column
-        align="center"
-        label="提醒日期"
-        prop="remindTime"
-        width="180px"
-        :formatter="dateFormatter2"
-      />
-      <el-table-column align="center" label="回款方式" prop="returnType" width="130px">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CRM_RECEIVABLE_RETURN_TYPE" :value="scope.row.returnType" />
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="备注" prop="remark" />
-      <el-table-column label="负责人" prop="ownerUserName" width="120" />
-      <el-table-column
-        align="center"
-        label="实际回款金额（元）"
-        prop="receivable.price"
-        width="160"
       >
-        <template #default="scope">
-          <el-text v-if="scope.row.receivable">
-            {{ erpPriceInputFormatter(scope.row.receivable.price) }}
-          </el-text>
-          <el-text v-else>{{ erpPriceInputFormatter(0) }}</el-text>
+        <template v-if="col.slot" #default="scope">
+          <template v-if="col.slot === 'customerName'">
+            <el-link
+              :underline="false"
+              type="primary"
+              @click="openCustomerDetail(scope.row.customerId)"
+            >
+              {{ scope.row.customerName }}
+            </el-link>
+          </template>
+          <template v-else-if="col.slot === 'period'">
+            <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
+              {{ scope.row.period }}
+            </el-link>
+          </template>
+          <dict-tag
+            v-else-if="col.slot === 'returnType'"
+            :type="DICT_TYPE.CRM_RECEIVABLE_RETURN_TYPE"
+            :value="scope.row.returnType"
+          />
+          <template v-else-if="col.slot === 'actualPrice'">
+            <el-text v-if="scope.row.receivable">
+              {{ erpPriceInputFormatter(scope.row.receivable.price) }}
+            </el-text>
+            <el-text v-else>{{ erpPriceInputFormatter(0) }}</el-text>
+          </template>
+          <template v-else-if="col.slot === 'unpaidPrice'">
+            <el-text v-if="scope.row.receivable">
+              {{ erpPriceInputFormatter(scope.row.price - scope.row.receivable.price) }}
+            </el-text>
+            <el-text v-else>{{ erpPriceInputFormatter(scope.row.price) }}</el-text>
+          </template>
         </template>
       </el-table-column>
-      <el-table-column
-        align="center"
-        label="实际回款日期"
-        prop="receivable.returnTime"
-        width="180px"
-        :formatter="dateFormatter2"
-      />
-      <el-table-column align="center" label="未回款金额（元）" width="160">
-        <template #default="scope">
-          <el-text v-if="scope.row.receivable">
-            {{ erpPriceInputFormatter(scope.row.price - scope.row.receivable.price) }}
-          </el-text>
-          <el-text v-else>{{ erpPriceInputFormatter(scope.row.price) }}</el-text>
-        </template>
-      </el-table-column>
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="更新时间"
-        prop="updateTime"
-        width="180px"
-      />
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="创建时间"
-        prop="createTime"
-        width="180px"
-      />
-      <el-table-column align="center" label="创建人" prop="creatorName" width="100px" />
       <el-table-column align="center" fixed="right" label="操作" width="180px">
         <template #default="scope">
           <el-button
@@ -207,6 +163,21 @@
   <!-- 表单弹窗：添加/修改 -->
   <ReceivablePlanForm ref="formRef" @success="getList" />
   <ReceivableForm ref="receivableFormRef" @success="getList" />
+
+  <!-- 列配置弹窗 -->
+  <ColumnConfigDialog
+    v-model="dialogVisible"
+    :columns="columns"
+    :loading="columnConfigLoading"
+    :use-global="useGlobal"
+    :global-editable="globalEditable"
+    :has-global="hasGlobal"
+    :has-personal="hasPersonal"
+    :mode="mode"
+    @reset="handleResetColumns"
+    @save="handleSaveColumns"
+    @update:use-global="handleUseGlobalChange"
+  />
 </template>
 
 <script lang="ts" setup>
@@ -219,6 +190,8 @@ import * as CustomerApi from '@/api/crm/customer'
 import { erpPriceInputFormatter, erpPriceTableColumnFormatter } from '@/utils'
 import { TabsPaneContext } from 'element-plus'
 import ReceivableForm from '@/views/crm/receivable/ReceivableForm.vue'
+import ColumnConfigDialog from '@/components/ColumnConfigDialog/index.vue'
+import { useColumnConfig, type ColumnDef } from '@/composables/useColumnConfig'
 
 defineOptions({ name: 'ReceivablePlan' })
 
@@ -239,6 +212,76 @@ const queryFormRef = ref() // 搜索的表单
 const exportLoading = ref(false) // 导出的加载中
 const activeName = ref('1') // 列表 tab
 const customerList = ref<CustomerApi.CustomerVO[]>([]) // 客户列表
+
+/** 回款计划列表默认列：改动这里只会影响未配置过列的用户 */
+const defaultColumns: ColumnDef[] = [
+  { prop: 'customerName', label: '客户名称', width: 150, slot: 'customerName' },
+  { prop: 'contractNo', label: '合同编号', width: '200px' },
+  { prop: 'period', label: '期数', slot: 'period' },
+  {
+    prop: 'price',
+    label: '计划回款金额（元）',
+    width: 160,
+    formatter: erpPriceTableColumnFormatter
+  },
+  { prop: 'returnTime', label: '计划回款日期', width: '180px', formatter: dateFormatter2 },
+  { prop: 'remindDays', label: '提前几天提醒', width: 150 },
+  { prop: 'remindTime', label: '提醒日期', width: '180px', formatter: dateFormatter2 },
+  { prop: 'returnType', label: '回款方式', width: '130px', slot: 'returnType' },
+  { prop: 'remark', label: '备注' },
+  { prop: 'ownerUserName', label: '负责人', width: 120 },
+  { prop: 'receivable.price', label: '实际回款金额（元）', width: 160, slot: 'actualPrice' },
+  {
+    prop: 'receivable.returnTime',
+    label: '实际回款日期',
+    width: '180px',
+    formatter: dateFormatter2
+  },
+  { prop: 'unpaidPrice', label: '未回款金额（元）', width: 160, slot: 'unpaidPrice' },
+  { prop: 'updateTime', label: '更新时间', width: '180px', formatter: dateFormatter },
+  { prop: 'createTime', label: '创建时间', width: '180px', formatter: dateFormatter },
+  { prop: 'creatorName', label: '创建人', width: '100px' }
+]
+
+const {
+  columns,
+  visibleColumns,
+  dialogVisible,
+  loading: columnConfigLoading,
+  useGlobal,
+  globalEditable,
+  hasGlobal,
+  hasPersonal,
+  mode,
+  openConfig,
+  saveConfig,
+  changeUseGlobal,
+  resetConfig
+} = useColumnConfig('crm_receivable_plan', defaultColumns)
+
+/** 保存列配置：失败时重新打开弹窗，避免误以为已经保存成功 */
+const handleSaveColumns = async (newColumns: ColumnDef[]) => {
+  const ok = await saveConfig(newColumns)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 重置列配置：失败时重新打开弹窗 */
+const handleResetColumns = async () => {
+  const ok = await resetConfig()
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 切换采用全局/个人配置 */
+const handleUseGlobalChange = async (value: boolean) => {
+  const ok = await changeUseGlobal(value)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
 
 /** tab 切换 */
 const handleTabClick = (tab: TabsPaneContext) => {

@@ -93,6 +93,10 @@
           <Icon class="mr-5px" icon="ep:download" />
           导出
         </el-button>
+        <el-button plain @click="openConfig">
+          <Icon class="mr-5px" icon="ep:setting" />
+          列配置
+        </el-button>
       </el-form-item>
     </el-form>
   </ContentWrap>
@@ -100,67 +104,43 @@
   <!-- 列表 -->
   <ContentWrap>
     <el-table v-loading="loading" :data="list" :show-overflow-tooltip="true" :stripe="true">
-      <el-table-column align="center" label="客户名称" fixed="left" prop="name" width="160">
-        <template #default="scope">
-          <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
-            {{ scope.row.name }}
-          </el-link>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="客户来源" prop="source" width="100">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CRM_CUSTOMER_SOURCE" :value="scope.row.source" />
-        </template>
-      </el-table-column>
-      <el-table-column label="手机" align="center" prop="mobile" width="120" />
-      <el-table-column label="电话" align="center" prop="telephone" width="130" />
-      <el-table-column label="邮箱" align="center" prop="email" width="180" />
-      <el-table-column align="center" label="客户级别" prop="level" width="135">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CRM_CUSTOMER_LEVEL" :value="scope.row.level" />
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="客户行业" prop="industryId" width="100">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CRM_CUSTOMER_INDUSTRY" :value="scope.row.industryId" />
-        </template>
-      </el-table-column>
       <el-table-column
-        :formatter="dateFormatter"
+        v-for="col in visibleColumns"
+        :key="col.prop"
+        :formatter="col.formatter"
+        :label="col.label"
+        :prop="col.prop"
+        :width="col.width"
         align="center"
-        label="下次联系时间"
-        prop="contactNextTime"
-        width="180px"
-      />
-      <el-table-column align="center" label="备注" prop="remark" width="200" />
-      <el-table-column align="center" label="成交状态" prop="dealStatus">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.INFRA_BOOLEAN_STRING" :value="scope.row.dealStatus" />
+      >
+        <template v-if="col.slot" #default="scope">
+          <template v-if="col.slot === 'name'">
+            <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
+              {{ scope.row.name }}
+            </el-link>
+          </template>
+          <dict-tag
+            v-else-if="col.slot === 'source'"
+            :type="DICT_TYPE.CRM_CUSTOMER_SOURCE"
+            :value="scope.row.source"
+          />
+          <dict-tag
+            v-else-if="col.slot === 'level'"
+            :type="DICT_TYPE.CRM_CUSTOMER_LEVEL"
+            :value="scope.row.level"
+          />
+          <dict-tag
+            v-else-if="col.slot === 'industry'"
+            :type="DICT_TYPE.CRM_CUSTOMER_INDUSTRY"
+            :value="scope.row.industryId"
+          />
+          <dict-tag
+            v-else-if="col.slot === 'deal'"
+            :type="DICT_TYPE.INFRA_BOOLEAN_STRING"
+            :value="scope.row.dealStatus"
+          />
         </template>
       </el-table-column>
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="最后跟进时间"
-        prop="contactLastTime"
-        width="180px"
-      />
-      <el-table-column align="center" label="最后跟进记录" prop="contactLastContent" width="200" />
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="更新时间"
-        prop="updateTime"
-        width="180px"
-      />
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="创建时间"
-        prop="createTime"
-        width="180px"
-      />
-      <el-table-column align="center" label="创建人" prop="creatorName" width="100px" />
     </el-table>
     <!-- 分页 -->
     <Pagination
@@ -170,6 +150,21 @@
       @pagination="getList"
     />
   </ContentWrap>
+
+  <!-- 列配置弹窗 -->
+  <ColumnConfigDialog
+    v-model="dialogVisible"
+    :columns="columns"
+    :loading="columnConfigLoading"
+    :use-global="useGlobal"
+    :global-editable="globalEditable"
+    :has-global="hasGlobal"
+    :has-personal="hasPersonal"
+    :mode="mode"
+    @reset="handleResetColumns"
+    @save="handleSaveColumns"
+    @update:use-global="handleUseGlobalChange"
+  />
 </template>
 
 <script lang="ts" setup>
@@ -177,6 +172,8 @@ import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import * as CustomerApi from '@/api/crm/customer'
+import ColumnConfigDialog from '@/components/ColumnConfigDialog/index.vue'
+import { useColumnConfig, type ColumnDef } from '@/composables/useColumnConfig'
 
 defineOptions({ name: 'CrmCustomerPool' })
 
@@ -198,6 +195,65 @@ const queryParams = ref({
 })
 const queryFormRef = ref() // 搜索的表单
 const exportLoading = ref(false) // 导出的加载中
+
+/** 公海客户列表默认列：改动这里只会影响未配置过列的用户 */
+const defaultColumns: ColumnDef[] = [
+  { prop: 'name', label: '客户名称', width: 160, slot: 'name' },
+  { prop: 'source', label: '客户来源', width: 100, slot: 'source' },
+  { prop: 'mobile', label: '手机', width: 120 },
+  { prop: 'telephone', label: '电话', width: 130 },
+  { prop: 'email', label: '邮箱', width: 180 },
+  { prop: 'level', label: '客户级别', width: 135, slot: 'level' },
+  { prop: 'industryId', label: '客户行业', width: 100, slot: 'industry' },
+  { prop: 'contactNextTime', label: '下次联系时间', width: '180px', formatter: dateFormatter },
+  { prop: 'remark', label: '备注', width: 200 },
+  { prop: 'dealStatus', label: '成交状态', slot: 'deal' },
+  { prop: 'contactLastTime', label: '最后跟进时间', width: '180px', formatter: dateFormatter },
+  { prop: 'contactLastContent', label: '最后跟进记录', width: 200 },
+  { prop: 'updateTime', label: '更新时间', width: '180px', formatter: dateFormatter },
+  { prop: 'createTime', label: '创建时间', width: '180px', formatter: dateFormatter },
+  { prop: 'creatorName', label: '创建人', width: '100px' }
+]
+
+const {
+  columns,
+  visibleColumns,
+  dialogVisible,
+  loading: columnConfigLoading,
+  useGlobal,
+  globalEditable,
+  hasGlobal,
+  hasPersonal,
+  mode,
+  openConfig,
+  saveConfig,
+  changeUseGlobal,
+  resetConfig
+} = useColumnConfig('crm_customer_pool', defaultColumns)
+
+/** 保存列配置：失败时重新打开弹窗，避免误以为已经保存成功 */
+const handleSaveColumns = async (newColumns: ColumnDef[]) => {
+  const ok = await saveConfig(newColumns)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 重置列配置：失败时重新打开弹窗 */
+const handleResetColumns = async () => {
+  const ok = await resetConfig()
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 切换采用全局/个人配置 */
+const handleUseGlobalChange = async (value: boolean) => {
+  const ok = await changeUseGlobal(value)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
 
 /** 查询列表 */
 const getList = async () => {

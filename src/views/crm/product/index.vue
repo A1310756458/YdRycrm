@@ -45,6 +45,10 @@
           <Icon icon="ep:download" class="mr-5px" />
           导出
         </el-button>
+        <el-button plain @click="openConfig">
+          <Icon icon="ep:setting" class="mr-5px" />
+          列配置
+        </el-button>
       </el-form-item>
     </el-form>
   </ContentWrap>
@@ -52,49 +56,33 @@
   <!-- 列表 -->
   <ContentWrap>
     <el-table v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
-      <el-table-column label="产品名称" align="center" prop="name" width="160">
-        <template #default="scope">
-          <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
-            {{ scope.row.name }}
-          </el-link>
+      <el-table-column
+        v-for="col in visibleColumns"
+        :key="col.prop"
+        :formatter="col.formatter"
+        :label="col.label"
+        :prop="col.prop"
+        :width="col.width"
+        align="center"
+      >
+        <template v-if="col.slot" #default="scope">
+          <template v-if="col.slot === 'name'">
+            <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
+              {{ scope.row.name }}
+            </el-link>
+          </template>
+          <dict-tag
+            v-else-if="col.slot === 'unit'"
+            :type="DICT_TYPE.CRM_PRODUCT_UNIT"
+            :value="scope.row.unit"
+          />
+          <dict-tag
+            v-else-if="col.slot === 'status'"
+            :type="DICT_TYPE.CRM_PRODUCT_STATUS"
+            :value="scope.row.status"
+          />
         </template>
       </el-table-column>
-      <el-table-column label="产品类型" align="center" prop="categoryName" width="160" />
-      <el-table-column label="产品单位" align="center" prop="unit">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CRM_PRODUCT_UNIT" :value="scope.row.unit" />
-        </template>
-      </el-table-column>
-      <el-table-column label="产品编码" align="center" prop="no" />
-      <el-table-column
-        label="价格（元）"
-        align="center"
-        prop="price"
-        :formatter="erpPriceTableColumnFormatter"
-        width="100"
-      />
-      <el-table-column label="产品描述" align="center" prop="description" width="150" />
-      <el-table-column label="上架状态" align="center" prop="status" width="120">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CRM_PRODUCT_STATUS" :value="scope.row.status" />
-        </template>
-      </el-table-column>
-      <el-table-column label="负责人" align="center" prop="ownerUserName" width="120" />
-      <el-table-column
-        label="更新时间"
-        align="center"
-        prop="updateTime"
-        :formatter="dateFormatter"
-        width="180px"
-      />
-      <el-table-column label="创建人" align="center" prop="creatorName" width="120" />
-      <el-table-column
-        label="创建时间"
-        align="center"
-        prop="createTime"
-        :formatter="dateFormatter"
-        width="180px"
-      />
       <el-table-column label="操作" align="center" fixed="right" width="160">
         <template #default="scope">
           <el-button
@@ -127,6 +115,21 @@
 
   <!-- 表单弹窗：添加/修改 -->
   <ProductForm ref="formRef" @success="getList" />
+
+  <!-- 列配置弹窗 -->
+  <ColumnConfigDialog
+    v-model="dialogVisible"
+    :columns="columns"
+    :loading="columnConfigLoading"
+    :use-global="useGlobal"
+    :global-editable="globalEditable"
+    :has-global="hasGlobal"
+    :has-personal="hasPersonal"
+    :mode="mode"
+    @reset="handleResetColumns"
+    @save="handleSaveColumns"
+    @update:use-global="handleUseGlobalChange"
+  />
 </template>
 
 <script setup lang="ts">
@@ -136,6 +139,8 @@ import download from '@/utils/download'
 import * as ProductApi from '@/api/crm/product'
 import ProductForm from './ProductForm.vue'
 import { erpPriceTableColumnFormatter } from '@/utils'
+import ColumnConfigDialog from '@/components/ColumnConfigDialog/index.vue'
+import { useColumnConfig, type ColumnDef } from '@/composables/useColumnConfig'
 
 defineOptions({ name: 'CrmProduct' })
 
@@ -153,6 +158,61 @@ const queryParams = reactive({
 })
 const queryFormRef = ref() // 搜索的表单
 const exportLoading = ref(false) // 导出的加载中
+
+/** 产品列表默认列：改动这里只会影响未配置过列的用户 */
+const defaultColumns: ColumnDef[] = [
+  { prop: 'name', label: '产品名称', width: 160, slot: 'name' },
+  { prop: 'categoryName', label: '产品类型', width: 160 },
+  { prop: 'unit', label: '产品单位', slot: 'unit' },
+  { prop: 'no', label: '产品编码' },
+  { prop: 'price', label: '价格（元）', width: 100, formatter: erpPriceTableColumnFormatter },
+  { prop: 'description', label: '产品描述', width: 150 },
+  { prop: 'status', label: '上架状态', width: 120, slot: 'status' },
+  { prop: 'ownerUserName', label: '负责人', width: 120 },
+  { prop: 'updateTime', label: '更新时间', width: '180px', formatter: dateFormatter },
+  { prop: 'creatorName', label: '创建人', width: 120 },
+  { prop: 'createTime', label: '创建时间', width: '180px', formatter: dateFormatter }
+]
+
+const {
+  columns,
+  visibleColumns,
+  dialogVisible,
+  loading: columnConfigLoading,
+  useGlobal,
+  globalEditable,
+  hasGlobal,
+  hasPersonal,
+  mode,
+  openConfig,
+  saveConfig,
+  changeUseGlobal,
+  resetConfig
+} = useColumnConfig('crm_product', defaultColumns)
+
+/** 保存列配置：失败时重新打开弹窗，避免误以为已经保存成功 */
+const handleSaveColumns = async (newColumns: ColumnDef[]) => {
+  const ok = await saveConfig(newColumns)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 重置列配置：失败时重新打开弹窗 */
+const handleResetColumns = async () => {
+  const ok = await resetConfig()
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 切换采用全局/个人配置 */
+const handleUseGlobalChange = async (value: boolean) => {
+  const ok = await changeUseGlobal(value)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
 
 /** 查询列表 */
 const getList = async () => {

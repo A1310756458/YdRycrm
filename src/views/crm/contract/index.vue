@@ -70,6 +70,10 @@
           <Icon class="mr-5px" icon="ep:download" />
           导出
         </el-button>
+        <el-button plain @click="openConfig">
+          <Icon class="mr-5px" icon="ep:setting" />
+          列配置
+        </el-button>
       </el-form-item>
     </el-form>
   </ContentWrap>
@@ -82,122 +86,56 @@
       <el-tab-pane label="下属负责的" name="3" />
     </el-tabs>
     <el-table v-loading="loading" :data="list" :show-overflow-tooltip="true" :stripe="true">
-      <el-table-column align="center" fixed="left" label="合同编号" prop="no" width="180" />
-      <el-table-column align="center" fixed="left" label="合同名称" prop="name" width="160">
-        <template #default="scope">
-          <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
-            {{ scope.row.name }}
-          </el-link>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="客户名称" prop="customerName" width="120">
-        <template #default="scope">
-          <el-link
-            :underline="false"
-            type="primary"
-            @click="openCustomerDetail(scope.row.customerId)"
-          >
-            {{ scope.row.customerName }}
-          </el-link>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="商机名称" prop="businessName" width="130">
-        <template #default="scope">
-          <el-link
-            :underline="false"
-            type="primary"
-            @click="openBusinessDetail(scope.row.businessId)"
-          >
-            {{ scope.row.businessName }}
-          </el-link>
-        </template>
-      </el-table-column>
       <el-table-column
+        v-for="col in visibleColumns"
+        :key="col.prop"
+        :prop="col.prop"
+        :label="col.label"
+        :width="col.width"
+        :formatter="col.formatter"
         align="center"
-        label="合同金额（元）"
-        prop="totalPrice"
-        width="140"
-        :formatter="erpPriceTableColumnFormatter"
-      />
-      <el-table-column
-        align="center"
-        label="下单时间"
-        prop="orderDate"
-        width="120"
-        :formatter="dateFormatter2"
-      />
-      <el-table-column
-        align="center"
-        label="合同开始时间"
-        prop="startTime"
-        width="120"
-        :formatter="dateFormatter2"
-      />
-      <el-table-column
-        align="center"
-        label="合同结束时间"
-        prop="endTime"
-        width="120"
-        :formatter="dateFormatter2"
-      />
-      <el-table-column align="center" label="客户签约人" prop="signContactName" width="130">
-        <template #default="scope">
-          <el-link
-            :underline="false"
-            type="primary"
-            @click="openContactDetail(scope.row.signContactId)"
-          >
-            {{ scope.row.signContactName }}
-          </el-link>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="公司签约人" prop="signUserName" width="130" />
-      <el-table-column align="center" label="备注" prop="remark" width="200" />
-      <el-table-column
-        align="center"
-        label="已回款金额（元）"
-        prop="totalReceivablePrice"
-        width="140"
-        :formatter="erpPriceTableColumnFormatter"
-      />
-      <el-table-column
-        align="center"
-        label="未回款金额（元）"
-        prop="totalReceivablePrice"
-        width="140"
-        :formatter="erpPriceTableColumnFormatter"
       >
-        <template #default="scope">
-          {{ erpPriceInputFormatter(scope.row.totalPrice - scope.row.totalReceivablePrice) }}
-        </template>
-      </el-table-column>
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="最后跟进时间"
-        prop="contactLastTime"
-        width="180px"
-      />
-      <el-table-column align="center" label="负责人" prop="ownerUserName" width="120" />
-      <el-table-column align="center" label="所属部门" prop="ownerUserDeptName" width="100px" />
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="更新时间"
-        prop="updateTime"
-        width="180px"
-      />
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="创建时间"
-        prop="createTime"
-        width="180px"
-      />
-      <el-table-column align="center" label="创建人" prop="creatorName" width="120" />
-      <el-table-column align="center" fixed="right" label="合同状态" prop="auditStatus" width="120">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CRM_AUDIT_STATUS" :value="scope.row.auditStatus" />
+        <template v-if="col.slot" #default="scope">
+          <template v-if="col.slot === 'name'">
+            <el-link :underline="false" type="primary" @click="openDetail(scope.row.id)">
+              {{ scope.row.name }}
+            </el-link>
+          </template>
+          <template v-else-if="col.slot === 'customerName'">
+            <el-link
+              :underline="false"
+              type="primary"
+              @click="openCustomerDetail(scope.row.customerId)"
+            >
+              {{ scope.row.customerName }}
+            </el-link>
+          </template>
+          <template v-else-if="col.slot === 'businessName'">
+            <el-link
+              :underline="false"
+              type="primary"
+              @click="openBusinessDetail(scope.row.businessId)"
+            >
+              {{ scope.row.businessName }}
+            </el-link>
+          </template>
+          <template v-else-if="col.slot === 'signContactName'">
+            <el-link
+              :underline="false"
+              type="primary"
+              @click="openContactDetail(scope.row.signContactId)"
+            >
+              {{ scope.row.signContactName }}
+            </el-link>
+          </template>
+          <template v-else-if="col.slot === 'notReceivablePrice'">
+            {{ erpPriceInputFormatter(scope.row.totalPrice - scope.row.totalReceivablePrice) }}
+          </template>
+          <dict-tag
+            v-else-if="col.slot === 'auditStatus'"
+            :type="DICT_TYPE.CRM_AUDIT_STATUS"
+            :value="scope.row.auditStatus"
+          />
         </template>
       </el-table-column>
       <el-table-column fixed="right" label="操作" width="250">
@@ -259,6 +197,21 @@
 
   <!-- 表单弹窗：添加/修改 -->
   <ContractForm ref="formRef" @success="getList" />
+
+  <!-- 列配置弹窗 -->
+  <ColumnConfigDialog
+    v-model="dialogVisible"
+    :columns="columns"
+    :loading="columnConfigLoading"
+    :use-global="useGlobal"
+    :global-editable="globalEditable"
+    :has-global="hasGlobal"
+    :has-personal="hasPersonal"
+    :mode="mode"
+    @reset="handleResetColumns"
+    @save="handleSaveColumns"
+    @update:use-global="handleUseGlobalChange"
+  />
 </template>
 <script lang="ts" setup>
 import { dateFormatter, dateFormatter2 } from '@/utils/formatTime'
@@ -269,6 +222,8 @@ import { DICT_TYPE } from '@/utils/dict'
 import { erpPriceInputFormatter, erpPriceTableColumnFormatter } from '@/utils'
 import * as CustomerApi from '@/api/crm/customer'
 import { TabsPaneContext } from 'element-plus'
+import ColumnConfigDialog from '@/components/ColumnConfigDialog/index.vue'
+import { useColumnConfig, type ColumnDef } from '@/composables/useColumnConfig'
 
 defineOptions({ name: 'CrmContract' })
 
@@ -291,6 +246,87 @@ const queryFormRef = ref() // 搜索的表单
 const exportLoading = ref(false) // 导出的加载中
 const activeName = ref('1') // 列表 tab
 const customerList = ref<CustomerApi.CustomerVO[]>([]) // 客户列表
+
+/** 合同列表默认列：改动这里只会影响未配置过列的用户 */
+const defaultColumns: ColumnDef[] = [
+  { prop: 'no', label: '合同编号', width: 180 },
+  { prop: 'name', label: '合同名称', width: 160, slot: 'name' },
+  { prop: 'customerName', label: '客户名称', width: 120, slot: 'customerName' },
+  { prop: 'businessName', label: '商机名称', width: 130, slot: 'businessName' },
+  {
+    prop: 'totalPrice',
+    label: '合同金额（元）',
+    width: 140,
+    formatter: erpPriceTableColumnFormatter
+  },
+  { prop: 'orderDate', label: '下单时间', width: 120, formatter: dateFormatter2 },
+  { prop: 'startTime', label: '合同开始时间', width: 120, formatter: dateFormatter2 },
+  { prop: 'endTime', label: '合同结束时间', width: 120, formatter: dateFormatter2 },
+  { prop: 'signContactName', label: '客户签约人', width: 130, slot: 'signContactName' },
+  { prop: 'signUserName', label: '公司签约人', width: 130 },
+  { prop: 'remark', label: '备注', width: 200 },
+  {
+    prop: 'totalReceivablePrice',
+    label: '已回款金额（元）',
+    width: 140,
+    formatter: erpPriceTableColumnFormatter
+  },
+  // 原列表中该列与「已回款金额」同用 totalReceivablePrice，列配置以 prop 作为唯一标识，故使用独立 prop；展示值仍由下方插槽计算
+  {
+    prop: 'notReceivablePrice',
+    label: '未回款金额（元）',
+    width: 140,
+    formatter: erpPriceTableColumnFormatter,
+    slot: 'notReceivablePrice'
+  },
+  { prop: 'contactLastTime', label: '最后跟进时间', width: '180px', formatter: dateFormatter },
+  { prop: 'ownerUserName', label: '负责人', width: 120 },
+  { prop: 'ownerUserDeptName', label: '所属部门', width: '100px' },
+  { prop: 'updateTime', label: '更新时间', width: '180px', formatter: dateFormatter },
+  { prop: 'createTime', label: '创建时间', width: '180px', formatter: dateFormatter },
+  { prop: 'creatorName', label: '创建人', width: 120 },
+  { prop: 'auditStatus', label: '合同状态', width: 120, slot: 'auditStatus' }
+]
+
+const {
+  columns,
+  visibleColumns,
+  dialogVisible,
+  loading: columnConfigLoading,
+  useGlobal,
+  globalEditable,
+  hasGlobal,
+  hasPersonal,
+  mode,
+  openConfig,
+  saveConfig,
+  changeUseGlobal,
+  resetConfig
+} = useColumnConfig('crm_contract', defaultColumns)
+
+/** 保存列配置：失败时重新打开弹窗，避免误以为已经保存成功 */
+const handleSaveColumns = async (newColumns: ColumnDef[]) => {
+  const ok = await saveConfig(newColumns)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 重置列配置：失败时重新打开弹窗 */
+const handleResetColumns = async () => {
+  const ok = await resetConfig()
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
+
+/** 切换采用全局/个人配置 */
+const handleUseGlobalChange = async (value: boolean) => {
+  const ok = await changeUseGlobal(value)
+  if (!ok) {
+    dialogVisible.value = true
+  }
+}
 
 /** tab 切换 */
 const handleTabClick = (tab: TabsPaneContext) => {
