@@ -44,4 +44,12 @@ public class CrmColumnConfigDO extends BaseDO {
      */
     private String columnsJson;
 
+    /**
+     * 个人配置是否采用管理员全局配置
+     *
+     * true - 使用全局配置；false - 使用个人配置
+     * 全局配置的 userId 固定为 0，该字段无业务含义
+     */
+    private Boolean useGlobal;
+
 }

@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS `crm_column_config` (
   `user_id` bigint NOT NULL COMMENT '用户编号',
   `page_key` varchar(64) NOT NULL COMMENT '页面标识，如 crm_customer',
   `columns_json` text NOT NULL COMMENT '列配置JSON',
+  `use_global` bit(1) NOT NULL DEFAULT b'0' COMMENT '个人配置是否采用管理员全局配置；全局配置固定为0',
   `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updater` varchar(64) DEFAULT NULL COMMENT '更新人',
@@ -22,4 +23,8 @@ CREATE TABLE IF NOT EXISTS `crm_column_config` (
 --   crm:column-config:save
 --   crm:column-config:query
 --   crm:column-config:reset
+--   crm:column-config:global:save
+--
+-- 全局配置使用 user_id = 0 存储；真实用户使用自己的 user_id。
+-- 普通用户没有 crm:column-config:global:save 权限，只能保存个人配置和切换是否采用全局配置。
 -- ----------------------------
